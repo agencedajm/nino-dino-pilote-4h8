@@ -1,0 +1,17 @@
+{
+ "name": "Nino le dino pilote",
+ "short_name": "Nino",
+ "lang": "fr",
+ "start_url": "./",
+ "scope": "./",
+ "display": "standalone",
+ "background_color": "#2f9df0",
+ "theme_color": "#2f9df0",
+ "icons": [
+  {
+   "src": "icone.png",
+   "sizes": "512x512",
+   "type": "image/png"
+  }
+ ]
+}

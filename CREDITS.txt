@@ -1,0 +1,2 @@
+Bibliothèque 3D : three.js, licence MIT (lib/three-LICENSE.txt).
+Polices : Andika (SIL International), Playwrite FR Trad (TypeTogether), Titan One (Rodrigo Fuenzalida), licence SIL Open Font License 1.1, https://openfontlicense.org
