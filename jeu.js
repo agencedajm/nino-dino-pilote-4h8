@@ -12,8 +12,9 @@ const ic = n => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${P[n]}"/>
 const bt = (i, c, on, nom) => { const b = el('button', 'b ' + c, ic(i), () => { A.reveille(); A.fx('clic'); on(b); }); b.setAttribute('aria-label', nom); return b; };
 
 // ---------- sauvegarde ----------
+const TYPES = ['rappel', 'duel', 'miroir', 'range', 'trou', 'vrai', 'mot', 'voix', 'phrase', 'texte', 'demo', 'trace', 'memoire', 'tracemot', 'papier'];
 const COUL = [['#e8263a', 0], ['#1f6fe0', 0], ['#1ea84a', 150], ['#ff8a00', 300], ['#8a4dff', 600], ['#22252e', 1000]];
-const CLE = 'nino-v2', NEUF = { v: 2, lire: {}, ecrire: {}, sons: {}, pts: 0, auto: 'buggy', coul: '#e8263a', intro: 0, jours: {}, regl: { duree: 10, long: 'normale', libre: false, couleurs: true, musique: true, micro: true } };
+const CLE = 'nino-v2', NEUF = { v: 2, lire: {}, ecrire: {}, sons: {}, cours: {}, dernier: '', pts: 0, auto: 'buggy', coul: '#e8263a', intro: 0, jours: {}, regl: { duree: 10, long: 'normale', libre: false, couleurs: true, musique: true, micro: true } };
 // Une sauvegarde collée peut venir de n'importe où : on ne garde que ce qui a la forme attendue.
 const borne = (x, a, b, d) => typeof x === 'number' && isFinite(x) ? Math.min(b, Math.max(a, x)) : d;
 function propre(s) {
@@ -22,9 +23,13 @@ function propre(s) {
   for (const [g, x] of obj(s.sons)) if (Object.hasOwn(SONS, g) && x) o.sons[g] = { n: borne(x.n, 0, 1e6, 0), e: borne(x.e, 0, 1, .5), d: borne(x.d, 0, 1e14, 0) };
   for (const [d, n] of obj(s.jours).slice(-400)) if (/^\d{4}-\d\d-\d\d$/.test(d)) o.jours[d] = borne(n, 0, 86400, 0);
   o.pts = Math.round(borne(s.pts, 0, 1e7, 0)); o.intro = s.intro ? 1 : 0; if (/^[a-z]{3,14}$/.test(s.auto)) o.auto = s.auto; if (COUL.some(c => c[0] === s.coul)) o.coul = s.coul;
-  if ([5, 10, 15].includes(r.duree)) o.regl.duree = r.duree; if (['courte', 'normale', 'longue'].includes(r.long)) o.regl.long = r.long; for (const k of ['libre', 'couleurs', 'musique', 'micro']) if (typeof r[k] === 'boolean') o.regl[k] = r[k]; return o;
+  for (const [k, c] of obj(s.cours).slice(-8)) if (/^(lire|ecrire) \d-\d$/.test(k) && c && Array.isArray(c.f) && c.f.length < 80 && c.f.every(x => x && typeof x === 'object' && TYPES.includes(x.t)) && /^[\p{L}\d\s{}[\]":,.!?'’_-]*$/u.test(JSON.stringify(c.f)))
+    o.cours[k] = { f: c.f, n: borne(c.n, 1, 80, 10), a: borne(c.a, 0, 200, 0), b: borne(c.b, 0, 200, 0), q: borne(c.q, 0, 200, 0), g: borne(c.g, 0, 1e4, 0), pn: borne(c.pn, 0, 200, 0), pz: borne(c.pz, 0, 200, 1.3), s: borne(c.s, 0, 200, 0), r: borne(c.r, 0, 80, 0) };
+  if (/^(lire|ecrire) \d-\d$/.test(s.dernier)) o.dernier = s.dernier; if ([5, 10, 15].includes(r.duree)) o.regl.duree = r.duree; if (['courte', 'normale', 'longue'].includes(r.long)) o.regl.long = r.long; for (const k of ['libre', 'couleurs', 'musique', 'micro']) if (typeof r[k] === 'boolean') o.regl[k] = r[k]; return o;
 }
 let E = structuredClone(NEUF); try { const s = JSON.parse(localStorage.getItem(CLE)); if (s?.v === 2) E = propre(s); } catch { }
+const sauveOK = () => { garde(); try { return !!localStorage.getItem(CLE); } catch { return false; } };
+const jauge = c => Math.round(Math.max(.06, Math.min(.96, 1 - c.f.length / Math.max(c.n, c.f.length + 1))) * 100); // part de la course déjà faite
 const garde = () => { try { localStorage.setItem(CLE, JSON.stringify(E)); } catch { } };
 const total = () => [...Object.values(E.lire), ...Object.values(E.ecrire)].reduce((a, b) => a + b, 0);
 A.reglage.musique = E.regl.musique;
@@ -76,10 +81,16 @@ function accueil(parle = true) {
   nouveau(); A.tais(); vue('accueil'); const [i] = courantNiv('lire').split('-').map(Number); monde(LIRE[i].decor, 1, i, 1); S.triste = false; S.situe('accueil'); A.musique(true);
   const a = $('#acc'); a.replaceChildren(el('h1', 'titan', 'Nino<span>le dino pilote</span>'));
   const d = el('div'), u = el('div', 'duo'); for (const [m, n, c, p] of [['lire', 'Lire', 'r', 'livre'], ['ecrire', 'Écrire', 'bl', 'crayon']]) { const b = el('button', 'b titan ' + c, ic(p) + n, () => { A.reveille(); A.fx('clic'); mode = m; carte(); }); u.append(b); }
+  const re = reprise(); if (re) { const b = el('button', 'b v titan cont', ic('droite') + 'Continuer' + (re.c ? `<i class="jau"><i style="width:${jauge(re.c)}%"></i></i>` : ''), () => { A.reveille(); A.fx('clic'); mode = re.m; lance(re.i, re.j); }); d.append(b); }
   const g = el('div', 'bas'); g.append(bt('auto', 'j', () => garage(), 'Garage')); const e = el('div', 'prix', ic('etoile') + total()); g.append(e);
   const r = bt('roue', 'anneau', () => { }, 'Espace adulte, appuyer trois secondes'); let h, p = 0; const stop = () => { clearInterval(h); p = 0; r.style.setProperty('--p', 0); };
   r.onpointerdown = () => { stop(); h = setInterval(() => { p += 3.4; r.style.setProperty('--p', p); if (p >= 100) { stop(); adulte(); } }, 80); }; r.onpointerup = r.onpointerleave = r.onpointercancel = stop; r.oncontextmenu = v => v.preventDefault(); r.onkeydown = v => { if (v.key === 'Enter') adulte(); };
   g.append(r); d.append(u, g); d.style.cssText = 'width:100%;display:grid;justify-items:center'; a.append(d); if (parle) { S.exprime('coucou', 2.4); A.dis(kV(hz(['salut1', 'salut2'])), 150, kV('choix')); }
+}
+// Où reprendre : la course laissée en plan, sinon le prochain niveau
+function reprise() {
+  const [m, k] = E.dernier.split(' '), c = E.cours[E.dernier]; if (!m || !plat(m).includes(k)) { const x = Object.keys(E.lire).length ? 'lire' : Object.keys(E.ecrire).length ? 'ecrire' : ''; if (!x) return null; const [i, j] = courantNiv(x).split('-').map(Number); return { m: x, i, j }; }
+  const [i, j] = (c ? k : courantNiv(m)).split('-').map(Number); return { m, i, j, c: c || E.cours[`${m} ${i}-${j}`] };
 }
 let mondeK = ''; const monde = (nom, n, i, graine) => { const k = nom + n + graine; if (k === mondeK) return; mondeK = k; S.construit(nom, n, graine, i); };
 
@@ -87,7 +98,7 @@ function carte(i) {
   nouveau(); A.tais(); vue('carte'); const L = pages(mode), cur = courantNiv(mode); i ??= Number(cur.split('-')[0]); monde(L[i].decor, 1, i, i + 2); S.situe('accueil'); A.musique(true);
   const a = $('#acc'), n = el('div', 'nav'), g = bt('gauche', '', () => carte(i - 1), 'Monde précédent'), d = bt('droite', '', () => carte(i + 1), 'Monde suivant'); g.style.visibility = i ? '' : 'hidden'; d.style.visibility = i < L.length - 1 ? '' : 'hidden'; n.append(g, el('div', 'monde titan', L[i].nom), d);
   const N = el('div', 'nivs'); L[i].niveaux.forEach((v, j) => {
-    const k = `${i}-${j}`, o = ouvert(mode, k), e = E[mode][k] || 0, w = v.boss ? [] : v.titre ? v.titre.split(' ') : v.lettres || [], b = el('button', `niv ${e ? 'fait' : ''} ${k === cur && o ? 'ici' : ''} ${o ? '' : 'clos'} ${mode === 'ecrire' ? 'cu' : ''} ${w.join('').length > 5 ? 'pt' : ''}`, `<span class="o">${!o ? ic('cle') : w.length ? w.join(w.join(' ').length > 6 ? '<br>' : ' ') : v.boss ? '<img src="zigzag.webp" alt="">' : ic('crayon')}</span><span class="et3">${[1, 2, 3].map(x => ic('etoile').replace('<svg', `<svg class="${e >= x ? 'p' : ''}"`)).join('')}</span>`, () => { A.reveille(); A.fx('clic'); lance(i, j); });
+    const k = `${i}-${j}`, o = ouvert(mode, k), e = E[mode][k] || 0, w = v.boss ? [] : v.titre ? v.titre.split(' ') : v.lettres || [], b = el('button', `niv ${e ? 'fait' : ''} ${k === cur && o ? 'ici' : ''} ${o ? '' : 'clos'} ${mode === 'ecrire' ? 'cu' : ''} ${w.join('').length > 5 ? 'pt' : ''}`, `<span class="o">${!o ? ic('cle') : w.length ? w.join(w.join(' ').length > 6 ? '<br>' : ' ') : v.boss ? '<img src="zigzag.webp" alt="">' : ic('crayon')}</span>${E.cours[mode + ' ' + k] ? `<i class="jau"><i style="width:${jauge(E.cours[mode + ' ' + k])}%"></i></i>` : ''}<span class="et3">${[1, 2, 3].map(x => ic('etoile').replace('<svg', `<svg class="${e >= x ? 'p' : ''}"`)).join('')}</span>`, () => { A.reveille(); A.fx('clic'); lance(i, j); });
     b.setAttribute('aria-label', `Niveau ${j + 1}`); b.disabled = !o; N.append(b);
   });
   const b = el('div', 'bas'); b.append(bt('maison', '', () => accueil(), 'Accueil'), bt('auto', 'j', () => garage(), 'Garage')); const z = el('div'); z.style.cssText = 'display:grid;justify-items:center;width:100%'; z.append(N, b); a.replaceChildren(n, z);
@@ -163,21 +174,24 @@ function planEcrire(i, j) {
 // ---------- déroulé ----------
 let serie = 0, seance = { t: 0, pauses: 0 }, redis = () => { };
 async function lance(i, j) {
-  const t = nouveau(), L = pages(mode), w = L[i], plan = mode === 'lire' ? planLire(i, j) : planEcrire(i, j), N = plan.length, lit = mode === 'lire'; A.musique(false); await S.voiture(E.auto, E.coul); if (t !== tour) return; mondeK = ''; monde(w.decor, N, i, i * 10 + j + 3); serie = 0;
-  if (lit && j === 0 && !mondesVus.has(i)) { mondesVus.add(i); vue('histoire'); S.vaAu(0); S.situe('defi'); const ok = await scene([['zm' + (i + 1), () => S.zig('ruse', 6)], ['m' + (i + 1), () => { S.situe('course'); S.exprime('joie', 1.5); }]], t); if (!ok) return; }
-  vue('jeu'); S.situe('course'); S.vaAu(0); S.ecart = 7;
+  const ck = `${mode} ${i}-${j}`, C = E.cours[ck], t = nouveau(), L = pages(mode), w = L[i], plan = C ? C.f : mode === 'lire' ? planLire(i, j) : planEcrire(i, j), N = C ? C.n : plan.length, lit = mode === 'lire'; A.musique(false); await S.voiture(E.auto, E.coul); if (t !== tour) return; mondeK = ''; monde(w.decor, N, i, i * 10 + j + 3); serie = 0;
+  E.dernier = ck; garde(); if (lit && j === 0 && !C && !mondesVus.has(i)) { mondesVus.add(i); vue('histoire'); S.vaAu(0); S.situe('defi'); const ok = await scene([['zm' + (i + 1), () => S.zig('ruse', 6)], ['m' + (i + 1), () => { S.situe('course'); S.exprime('joie', 1.5); }]], t); if (!ok) return; }
+  vue('jeu'); S.situe('course'); S.vaAu(C && S.arrets ? Math.min(C.r, S.arrets.length - 2) : 0); S.ecart = 7;
   const h = $('#haut'), car = (c, k) => `<i class="${k}">${ic('auto').replace('<svg', `<svg fill="${c}" stroke="#fff" stroke-width=".9"`)}</i>`, ro = el('div', '', `<b>${ic('drapeau').replace('<svg', '<svg fill="#fff" stroke="#1d2233" stroke-width="1.2"')}</b>${car('#8a4be0', 'zz')}${car(E.coul, 'nn')}`), pt = el('div', '', ic('etoile') + `<span>${E.pts}</span>`); ro.id = 'route'; pt.id = 'pts'; h.replaceChildren(bt('maison', '', () => { finTrace(); carte(i); }, 'Quitter la course'), ro, pt); const ch = ro.querySelector('.nn'), zh = ro.querySelector('.zz');
-  let bons = 0, notes = 0, gain = 0, pn = 0, pz = 1.3, devant = false, fait = 0; const file = [...plan], tot = N, place = () => { ch.style.left = 4 + 92 * Math.min(1, pn / tot) + '%'; zh.style.left = 4 + 92 * Math.min(1, pz / tot) + '%'; S.ecart = Math.max(-8, Math.min(9, (pz - pn) * 5)); }; place(); await att(350);
+  let bons = C?.b || 0, notes = C?.q || 0, gain = C?.g || 0, pn = C?.pn || 0, pz = C ? C.pz : 1.3, devant = pn >= pz, fait = C?.a || 0; serie = C?.s || 0; const file = [...plan], tot = N, place = () => { ch.style.left = 4 + 92 * Math.min(1, pn / tot) + '%'; zh.style.left = 4 + 92 * Math.min(1, pz / tot) + '%'; S.ecart = Math.max(-8, Math.min(9, (pz - pn) * 5)); }; place(); await att(350);
+  // Enregistre la course après chaque réponse : fermer la page ne fait perdre que l'exercice en cours.
+  const note = r => { delete E.cours[ck]; E.cours[ck] = { f: [...file], n: tot, a: fait, b: bons, q: notes, g: gain, pn, pz, s: serie, r }; for (const k of Object.keys(E.cours).slice(0, -6)) delete E.cours[k]; garde(); };
+  if (C) { await A.dis(kV('repart')); if (t !== tour) return; }
   while (file.length) {
     const it = file.shift(); let r; try { r = await JEU[it.t](it, t); } catch (e) { console.error(e); r = { ok: true }; } finTrace(); if (t !== tour) return; fait++;
     if (r.note !== false) { notes++; if (r.ok) { bons++; serie++; } else { serie = 0; if (!it.bis && file.length > 1) file.splice(Math.min(3, file.length), 0, { ...it, bis: true }); } }
-    const p = r.note === false ? 5 : r.ok ? (r.aide ? 8 : 10) + Math.min(serie, 5) + (r.fort ? 5 : 0) : 3; E.pts += p; gain += p; garde(); pt.lastChild.textContent = E.pts; if (!it.bis) { pz += .97; pn += r.note === false || r.ok ? 1.13 : .55; } else pn += r.ok ? .4 : .1; const dbl = !devant && pn >= pz; if (dbl) devant = true; place();
+    const p = r.note === false ? 5 : r.ok ? (r.aide ? 8 : 10) + Math.min(serie, 5) + (r.fort ? 5 : 0) : 3; E.pts += p; gain += p; pt.lastChild.textContent = E.pts; if (!it.bis) { pz += .97; pn += r.note === false || r.ok ? 1.13 : .55; } else pn += r.ok ? .4 : .1; const dbl = !devant && pn >= pz; if (dbl) devant = true; place(); note((S.k || 0) + 1);
     if (S.k >= S.arrets?.length - 2 && file.length > 1) { S.k = Math.max(0, S.k - 1); S.sv = S.arrets[S.k]; }
     if (S.grande?.() || !file.length) { // figure de pilotage : la seule vraie pause spectacle
       pan(false); fete(serie > 2 ? 90 : 40, .5, .5, .8); if (serie > 3) { A.fx('boum'); S.tremble(.3); } const v = S.roule(); if (file.length) A.dis(200, dbl ? kV('double') : serie >= 6 ? kV('serie2') : serie >= 3 ? kV('serie1') : kV(hz(r.ok ? ['rate1', 'rate2', 'rate3', 'nargue1'] : ['nargue2', 'nargue4'])), () => 0); r.ok ? S.zig('oups', 1.6) : S.zig('ruse', 2); await v; await att(150);
     } else { S.roule(); await att(r.ok ? 120 : 260); } if (t !== tour) return;
   }
-  const ra = bons / Math.max(1, notes), e = ra >= .85 ? 3 : ra >= .6 ? 2 : 1, k = `${i}-${j}`, av = total(), neuf = !E[mode][k]; E[mode][k] = Math.max(E[mode][k] || 0, e); garde(); fin(i, j, e, gain, av, t, pn >= pz, neuf);
+  const ra = bons / Math.max(1, notes), e = ra >= .85 ? 3 : ra >= .6 ? 2 : 1, k = `${i}-${j}`, av = total(), neuf = !E[mode][k]; E[mode][k] = Math.max(E[mode][k] || 0, e); delete E.cours[ck]; garde(); fin(i, j, e, gain, av, t, pn >= pz, neuf);
 }
 async function fin(i, j, e, gain, av, t, gagne = true, neuf = false) {
   const L = pages(mode), dn = j === L[i].niveaux.length - 1, der = dn && i === L.length - 1;
@@ -325,7 +339,7 @@ function adulte() {
   <h3>Les sons</h3><div class="sons">${Object.keys(SONS).map(g => `<span class="${etat(g)}">${g.includes(':') ? g.replace(':', ' (') + ')' : g}</span>`).join('')}</div><p class="leg">Vert, acquis. Jaune, en cours. Rouge, à revoir, le jeu le repropose de lui-même. Gris, pas encore vu.</p>
   <h3>Temps de jeu</h3><p>${jr.length ? jr.map(([a, s]) => `${new Date(a + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}, ${Math.max(1, Math.round(s / 60))} min`).join('<br>') : 'Aucune course pour le moment.'}</p><p>${total()} étoiles, ${E.pts} points.</p>
   <h3>Bien l'accompagner</h3><p>Le jeu bloque les réponses pendant la consigne. C'est voulu, l'enfant écoute avant de toucher.</p><p>Une erreur ne retire aucun point. Le même exercice revient un peu plus loin dans la course.</p><p>À la fin d'une course d'écriture, l'enfant recopie sur une feuille. Cette étape compte plus que l'écran, surtout si vous jouez à la souris.</p><p>Quand il touche un mot, il l'entend syllabe par syllabe.</p><p>Pour la lecture à voix haute, il appuie sur le bouton rouge et attend qu'il devienne vert, puis il lit. La reconnaissance vocale se trompe parfois avec les voix d'enfant. Après deux silences ou trois erreurs, le jeu passe tout seul à l'écoute des trois réponses. L'enfant n'est jamais bloqué.</p><p>Le jeu entraîne, il ne diagnostique pas. Si la lecture reste très difficile malgré l'entraînement, parlez-en à l'enseignant et au médecin, qui peut prescrire un bilan orthophonique.</p>
-  <h3>Sauvegarde</h3><p>La progression reste dans ce navigateur. Pour changer d'appareil, copiez ce code puis collez-le sur l'autre.</p><textarea id="code" aria-label="Code de sauvegarde" spellcheck="false">${btoa(unescape(encodeURIComponent(JSON.stringify(E))))}</textarea><div class="lig"><button id="cop">Copier le code</button><button id="col">Charger le code collé</button><button id="raz">Tout effacer</button></div><p class="leg" id="msg" role="status"></p>
+  <h3>Sauvegarde</h3><p>${sauveOK() ? 'Chaque réponse est enregistrée toute seule. L\'enfant reprend avec le bouton Continuer. La progression reste dans ce navigateur.' : 'Attention, ce navigateur refuse d\'enregistrer la progression. Quittez la navigation privée.'} Sur iPhone, Safari peut tout effacer après une semaine sans jouer. Ajoutez le jeu à l'écran d'accueil pour l'éviter. Pour changer d'appareil, copiez ce code puis collez-le sur l'autre.</p><textarea id="code" aria-label="Code de sauvegarde" spellcheck="false">${btoa(unescape(encodeURIComponent(JSON.stringify(E))))}</textarea><div class="lig"><button id="cop">Copier le code</button><button id="col">Charger le code collé</button><button id="raz">Tout effacer</button></div><p class="leg" id="msg" role="status"></p>
   <p class="leg">Images Fluent Emoji de Microsoft (licence MIT). Polices Andika et Playwrite France (OFL). Voix de synthèse ElevenLabs.</p></div>`;
   d.append(Object.assign(bt('croix', 'x r', () => { d.hidden = true; accueil(false); }, 'Fermer'))); d.querySelectorAll('[data-k]').forEach(b => b.onclick = () => { R[b.dataset.k] = JSON.parse(b.dataset.v); garde(); A.reglage.musique = R.musique; A.musique(R.musique); const y = d.scrollTop; adulte(); d.scrollTop = y; }); const m = x => $('#msg').textContent = x;
   $('#tst').onclick = () => { d.hidden = true; essai(() => accueil(false)); };
@@ -339,6 +353,6 @@ const mod3d = import('./scene.js').catch(e => (console.error(e), { AUTOS: [{ id:
   try {
     const [im, lt, , m3] = await Promise.all([fetch('images.json').then(r => r.json()), fetch('lettres.json').then(r => r.json()), A.charge(n => { av.v = n; maj2(); }), mod3d]); IM = im; LT = lt;
     if (m3.Scene3D) try { const s = new m3.Scene3D($('#ciel')); await s.charge(n => { av.m = n; maj2(); }); await s.voiture(E.auto, E.coul); s.sons = (n) => A.fx(n); s.moteur = A.moteur; S = s; monde('plage', 1, 0, 1); setTimeout(() => s.prepare(), 1500); S.situe('accueil'); cadre(); let d = performance.now(); const f = n => { if (!window.__stop) { S.niveauVoix = A.niveau('N'); S.niveauZ = A.niveau('Z'); S.image((n - d) / 1000); } d = n; requestAnimationFrame(f); }; requestAnimationFrame(f); } catch (e) { console.error('3D indisponible', e); S = RIEN; }
-    b.style.width = '100%'; await att(250); const j = el('button', 'b v jouer titan', ic('droite') + 'Jouer', () => { A.reveille(); A.fx('gagne'); fete(70, .5, .8); const go = () => E.intro ? accueil() : histoire(); E.regl.micro && !M.connu() ? essai(go) : go(); }); $('#pied').replaceChildren(j); if (window.__test) window.__jeu = { get S() { return S; }, get E() { return E; }, lance: (m, i, j) => { mode = m; return lance(i, j); }, piege, carte: (m, i) => { mode = m; carte(i); }, garage, adulte, histoire, accueil, fin: (i, j, e, g, av, ...z) => fin(i, j, e, g, av, nouveau(), ...z), get tr() { return tr; }, get bon() { return choisir.bon; }, JEU, M, essai, leurres, propre, get tour() { return tour; } };
+    b.style.width = '100%'; await att(250); const j = el('button', 'b v jouer titan', ic('droite') + 'Jouer', () => { A.reveille(); A.fx('gagne'); navigator.storage?.persist?.().catch(() => { }); fete(70, .5, .8); const go = () => E.intro ? accueil() : histoire(); E.regl.micro && !M.connu() ? essai(go) : go(); }); $('#pied').replaceChildren(j); if (window.__test) window.__jeu = { get S() { return S; }, get E() { return E; }, lance: (m, i, j) => { mode = m; return lance(i, j); }, piege, carte: (m, i) => { mode = m; carte(i); }, garage, adulte, histoire, accueil, fin: (i, j, e, g, av, ...z) => fin(i, j, e, g, av, nouveau(), ...z), get tr() { return tr; }, get bon() { return choisir.bon; }, JEU, M, essai, leurres, propre, planLire, planEcrire, reprise, get tour() { return tour; } };
   } catch (e) { console.error(e); $('#pied').innerHTML = '<p class="prix">Le jeu n\'a pas pu se charger. Rechargez la page.</p>'; }
 })();
